@@ -90,19 +90,19 @@ public static class Program
             return;
         }
 
-        // check if _Readme.txt exists in the folder
-        if( !File.Exists(Path.Combine(fullPath, "_README.txt")))
+        // Check if the configured author file exists in the folder.
+        if (!File.Exists(Path.Combine(fullPath, FileReadme.README_FILENAME)))
         {
-            Console.WriteLine("Notice: _README.txt not found in the specified directory, creating one...");
+            Console.WriteLine($"Notice: {FileReadme.README_FILENAME} not found in the specified directory, creating one...");
             var cameraGroups = SortingHat.IdentifyAuthors(fullPath);
             FileReadme.CreateReadmeFromCameraGroups(fullPath, cameraGroups);
-            Console.WriteLine("_README.txt created. Please review it's contents before proceeding.");
+            Console.WriteLine($"{FileReadme.README_FILENAME} created. Please review its contents before proceeding.");
             return;
         }
         // if -go -undo or -audit is not specified, exit
         else if (!executeRename && !undoRename && !auditCsvOutput)
         {
-            Console.WriteLine("_README.txt found in the specified directory, exiting.");
+            Console.WriteLine($"{FileReadme.README_FILENAME} found in the specified directory, exiting.");
             return;
         }
 

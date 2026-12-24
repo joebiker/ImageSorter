@@ -1,9 +1,9 @@
 # Allegory
 Rename photos in chronological order. This will assist when photos come from multiple sources (authors). Will include the author name in the file rename.
 
-Possible re-names of application 
+Possible re-names of application
 
-**agora** - easy, quick. 
+**agora** - easy, quick.
 noun, (in ancient Greece) a public open space used for assemblies and markets.
 
 **allegory** - longer, but more fun
@@ -11,10 +11,10 @@ noun, a story, poem, or picture that can be interpreted to reveal a hidden meani
 
 ## Usage
 
-no parameters
-Creates a _Readme.txt file in the folder containing photos.
+No parameters
+Prompts for the folder and options. If `_AUTHORS.txt` is missing, the application creates it and exits so it can be reviewed before processing.
 
-`-audit` 
+`-audit`
 Creates a CSV extracting dates and filename ordering output. Don't make filename changes.
 
 `-go`
@@ -23,10 +23,29 @@ Make filename changes.
 `-undo`
 Will restore file name to original. This removes the ordering number prefix and author postfix.
 
+## `_AUTHORS.txt`
 
-## _Readme.txt
+`_AUTHORS.txt` maps detected photo and video naming patterns to authors. The application creates this file automatically when it does not exist in the selected folder. It scans the folder (not subfolders) for `.jpg`, `.jpeg`, `.png`, `.heic`, and `.mov` files, then groups filenames that use similar naming patterns. A large numeric gap (more than 1000) within one pattern is treated as a separate author group.
 
-This file is a configuration for authors of the photos along with various settings.
+The file contains one CSV row per detected author group:
+
+```text
+filename-without-extension, AuthorName, CameraModel
+```
+
+The first column is a filter based on the first filename in the detected group. The second column is the author name. The third column is the camera model detected from the first file's EXIF metadata. It may be blank when no model metadata is available. For example:
+
+```text
+IMG_6955, Joe, iPhone 15 Pro
+DSC07898, Jane, 
+P0001234, Camera4, 
+```
+
+The generated author names are starting guesses. The application uses recognized filename conventions to suggest names such as `Apple1`, `Sony1`, or `Canon1`; unknown groups are named `Author1`, `Author2`, and so on. Replace these values with the actual author names before processing.
+
+During processing, Allegory uses the filter prefix and closest numeric value to match each file to a row. Rows are read until the first blank line. A header or extra prose should not be placed above or between the CSV rows. If `_AUTHORS.txt` is missing, the reader can fall back to `AUTHORS.txt`, although the application normally creates `_AUTHORS.txt`.
+
+After creating or editing `_AUTHORS.txt`, run Allegory again. If no `-go`, `-undo`, or `-audit` action is requested, it previews available work without renaming files.
 
 ## Testing
 
@@ -39,15 +58,21 @@ This file is a configuration for authors of the photos along with various settin
 Magick.NET-Q8-x64 - used for EXIF extraction
 MetadataExtractor - for QuickTime Date extraction
 
-## Build 
+## Build
 
-### Release build: 
+### Release build
 
 > dotnet build -c Release
 
+or
+
 > dotnet build Allegory.csproj -c Release
 
-# TOOD
+then
+
+> bin\Release\net8.0\Allegory.exe "D:\Pictures\2026_08_02 Marcelo Juliana RMNP"
+
+## TOOD
 
 Bug: Mexico videos have odd dates, needs further review.
 

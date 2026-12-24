@@ -1,4 +1,5 @@
 using System.Text.RegularExpressions;
+using ImageMagick;
 
 namespace Allegory
 {
@@ -11,6 +12,7 @@ namespace Allegory
         {
             public string FirstFileName { get; set; } = string.Empty;
             public string CameraName { get; set; } = string.Empty;
+            public string CameraModel { get; set; } = string.Empty;
         }
 
         /// <summary>
@@ -71,7 +73,8 @@ namespace Allegory
                     FirstFileName = firstFile,
                     CameraName = !string.IsNullOrEmpty(manufacturer) 
                         ? manufacturer
-                        : $"Camera{cameraIndex}"
+                        : $"Camera{cameraIndex}",
+                    CameraModel = GetCameraModel(Path.Combine(directoryPath, firstFile))
                 });
                 cameraIndex++;
             }
@@ -313,7 +316,8 @@ namespace Allegory
                         FirstFileName = firstFile,
                         CameraName = !string.IsNullOrEmpty(manufacturer) 
                             ? $"{manufacturer}{authorIndex}"
-                            : $"Author{authorIndex}"
+                            : $"Author{authorIndex}",
+                        CameraModel = GetCameraModel(Path.Combine(directoryPath, firstFile))
                     });
                     authorIndex++;
                 }
@@ -340,6 +344,26 @@ namespace Allegory
             }
             
             return 0;
+        }
+
+        private static string GetCameraModel(string filePath)
+        {
+            try
+            {
+                using var image = new MagickImage(filePath);
+                var exifProfile = image.GetExifProfile();
+                if (exifProfile == null)
+                {
+                    return string.Empty;
+                }
+
+                var model = exifProfile.GetValue(ExifTag.Model);
+                return model == null ? string.Empty : model.Value.Trim();
+            }
+            catch (Exception)
+            {
+                return string.Empty;
+            }
         }
     }
 }

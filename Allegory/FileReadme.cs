@@ -4,18 +4,18 @@ using System.Collections.Generic;
 using System.Linq; // Added for .Where() and .Any()
 
 /// <summary>
-/// Reads the contents of README.txt in the given directory.
+/// Reads the contents of the configured author file in the given directory.
 /// The file is expected to be a CSV with two columns:
 ///     - The first column is a filter that will be used to match the file name.
 ///     - The second column is the name who took the series of photos.
 /// </summary>
-/// <param name="directory">The directory to read the README.txt file from.</param>
+/// <param name="directory">The directory to read the author file from.</param>
 namespace Allegory
 {
     public class FileReadme
     {
         /// <summary>
-        /// An informative row in the README.txt file.
+        /// An informative row in the author file.
         /// </summary>
         public class CsvRow
         {
@@ -23,19 +23,22 @@ namespace Allegory
             public string Filter { get; set; }
             // Name of the photographer
             public string Name { get; set; }
+            // Camera model (e.g., 'iPhone 15 Pro')
+            public string CameraModel { get; set; }
             // Prefix extracted from the filter (e.g., 'IMG_')
             public string Prefix { get; set; }
 
-            public CsvRow(string filter, string name, string prefix)
+            public CsvRow(string filter, string name, string cameraModel, string prefix)
             {
                 Filter = filter;
                 Name = name;
+                CameraModel = cameraModel;
                 Prefix = prefix;
             }
 
         }
 
-        private string README_FILENAME = "_README.txt";
+        public const string README_FILENAME = "_AUTHORS.txt";
         private string _directory;
         //private string _readme;
         //private string[] _lines;
@@ -47,7 +50,7 @@ namespace Allegory
         }
         
         /// <summary>
-        /// Reads the contents of README.txt in the given directory. 
+        /// Reads the contents of the configured author file in the given directory.
         /// When a new line is found it will stop reading the file.
         /// </summary>
         /// <returns>True if the file exists and was read, false otherwise.</returns>
@@ -78,6 +81,7 @@ namespace Allegory
                         _rows.Add(
                             new CsvRow(parts[0].Trim(), 
                             parts[1].Trim(), 
+                            parts.Length > 2 ? parts[2].Trim() : string.Empty,
                             FindPrefix(parts[0].Trim()))
                             );
                 }
@@ -96,6 +100,11 @@ namespace Allegory
                 i++;
             }
             return result;
+        }
+
+        public IReadOnlyList<CsvRow> GetRows()
+        {
+            return _rows;
         }
     
         /// <summary>
@@ -178,10 +187,10 @@ namespace Allegory
         }
 
         /// <summary>
-        /// Creates a new _README.txt file in the specified directory from camera groups.
-        /// The file contains one line per camera group in CSV format: FirstFileName,CameraName
+        /// Creates a new author file in the specified directory from camera groups.
+        /// The file contains one line per camera group in CSV format: FirstFileName,CameraName,CameraModel
         /// </summary>
-        /// <param name="directory">The directory where the _README.txt file will be created</param>
+        /// <param name="directory">The directory where the author file will be created</param>
         /// <param name="cameraGroups">Array of camera groups to write to the file</param>
         /// <returns>True if the file was created successfully, false otherwise</returns>
         public static bool CreateReadmeFromCameraGroups(string directory, SortingHat.CameraGroup[] cameraGroups)
@@ -200,10 +209,10 @@ namespace Allegory
 
             if (cameraGroups == null || cameraGroups.Length == 0)
             {
-                Console.WriteLine("Warning: No camera groups provided. Empty _README.txt will be created.");
+                Console.WriteLine($"Warning: No camera groups provided. Empty {README_FILENAME} will be created.");
             }
 
-            string readmePath = Path.Combine(directory, "_README.txt");
+            string readmePath = Path.Combine(directory, README_FILENAME);
 
             try
             {
@@ -215,17 +224,17 @@ namespace Allegory
                         {
                             // Extract just the filename without extension for the filter
                             string filterName = Path.GetFileNameWithoutExtension(group.FirstFileName);
-                            writer.WriteLine($"{filterName}, {group.CameraName}");
+                            writer.WriteLine($"{filterName}, {group.CameraName}, {group.CameraModel}");
                         }
                     }
                 }
 
-                Console.WriteLine($"Successfully created _README.txt at: {readmePath}");
+                Console.WriteLine($"Successfully created {README_FILENAME} at: {readmePath}");
                 return true;
             }
             catch (Exception ex)
             {
-                Console.WriteLine($"Error creating _README.txt: {ex.Message}");
+                Console.WriteLine($"Error creating {README_FILENAME}: {ex.Message}");
                 return false;
             }
         }
