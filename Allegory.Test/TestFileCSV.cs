@@ -27,6 +27,7 @@ namespace Allegory.Test
                     FileNameAuthor = "img1_author.jpg",
                     FileNameOrdered = "img1_ordered.jpg",
                     Author = "John Doe",
+                    CameraModel = "iPhone 15 Pro",
                     DateTaken = new DateTime(2024, 1, 2, 3, 4, 5),
                     FileCreated = new DateTime(2024, 1, 1, 0, 0, 0),
                     FileModified = new DateTime(2024, 1, 2, 0, 0, 0),
@@ -45,8 +46,9 @@ namespace Allegory.Test
             Assert.True(File.Exists(csvPath));
 
             var lines = File.ReadAllLines(csvPath);
-            Assert.Equal("FilePath,FileName,FileNameMod,FileNameAuthor,FileNameOrdered,Author,BestDate,DateTaken,MovMetadataDate,SequenceAnchorDate,SequenceAnchorFile,DateTakenSource,SelectedDateReason,DateConflict,FileCreated,FileModified,Status,ErrorMessage", lines[0]);
+            Assert.Equal("FilePath,FileName,FileNameMod,FileNameAuthor,FileNameOrdered,Author,CameraModel,BestDate,DateTaken,MovMetadataDate,SequenceAnchorDate,SequenceAnchorFile,DateTakenSource,SelectedDateReason,DateConflict,FileCreated,FileModified,Status,ErrorMessage", lines[0]);
             Assert.Contains("img1.jpg", lines[1]);
+            Assert.Contains("John Doe,iPhone 15 Pro", lines[1]);
 
             // Cleanup
             Directory.Delete(tempDir, true);

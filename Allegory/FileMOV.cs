@@ -107,6 +107,10 @@ namespace Allegory
                     movFile.Status = "Jpeg";
                     movFile.DateTakenSource = "MatchingJpeg";
                     movFile.SelectedDateReason = "Exact base-name JPEG match";
+                    if (string.IsNullOrWhiteSpace(movFile.CameraModel))
+                    {
+                        movFile.CameraModel = matchingJpeg.CameraModel;
+                    }
                 }
             }
         }

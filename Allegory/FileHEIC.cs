@@ -35,6 +35,13 @@ namespace Allegory
                         result.SelectedDateReason = "Older filesystem created/modified timestamp";
                         return result;
                     }
+
+                    var cameraModelValue = exifProfile.GetValue(ImageMagick.ExifTag.Model);
+                    if (cameraModelValue != null && !string.IsNullOrWhiteSpace(cameraModelValue.Value))
+                    {
+                        result.CameraModel = cameraModelValue.Value.Trim();
+                    }
+
                     var dateTakenValue = exifProfile.GetValue(ImageMagick.ExifTag.DateTimeOriginal);
                     if (dateTakenValue == null || string.IsNullOrWhiteSpace(dateTakenValue.Value))
                     {

@@ -144,12 +144,23 @@ namespace Allegory
         /// 2. Numeric similarity for files with numbers
         /// For example, 'IMG_6800.jpg' would match with 'IMG_6955' better than 'IMG_1970'
         /// </summary>
+        /// This might be depricated given the row function below.
         /// <param name="filename">The filename to search for (can include extension)</param>
         /// <returns>The name associated with the best matching filter, or empty string if no good match found</returns>
         public string SearchFilterReturnName(string filename)
         {
+            return SearchFilterReturnRow(filename)?.Name ?? string.Empty;
+        }
+
+        /// <summary>
+        /// Performs a fuzzy search and returns the complete matching README row.
+        /// </summary>
+        /// <param name="filename">The filename to search for (can include extension)</param>
+        /// <returns>The best matching row, or null if no match is found</returns>
+        public CsvRow? SearchFilterReturnRow(string filename)
+        {
             if (_rows == null || _rows.Count == 0 || string.IsNullOrWhiteSpace(filename))
-                return "";
+                return null;
 
             // Remove extension if present
             string filenameNoExt = Path.GetFileNameWithoutExtension(filename);
@@ -160,12 +171,12 @@ namespace Allegory
             // First, find all rows with matching prefix
             var matchingRows = _rows.Where(r => r.Prefix.Equals(searchPrefix, StringComparison.OrdinalIgnoreCase)).ToList();
             if (!matchingRows.Any())
-                return "";
+                return null;
 
             // Try to extract number from filename
             string numberStr = new string(filenameNoExt.Where(char.IsDigit).ToArray());
             if (!int.TryParse(numberStr, out int searchNumber))
-                return matchingRows.First().Name; // If no number, just return first prefix match
+                return matchingRows.First(); // If no number, just return first prefix match
 
             // Find the closest matching number among the matching prefixes
             var bestMatch = matchingRows
@@ -183,7 +194,7 @@ namespace Allegory
                 .OrderBy(x => x.Distance)
                 .First();
 
-            return bestMatch.Row.Name;
+            return bestMatch.Row;
         }
 
         /// <summary>

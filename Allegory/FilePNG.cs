@@ -20,9 +20,9 @@ namespace Allegory
                 result.FileCreated = fileInfo.CreationTime;
                 result.FileModified = fileInfo.LastWriteTime;
 
-                // Try to get the date taken using MagickImage
-                DateTime? dateTaken = GetDateTakenWithMagick(filePath);
+                ReadExifData(filePath, out DateTime? dateTaken, out string cameraModel);
                 result.DateTaken = dateTaken;
+                result.CameraModel = cameraModel;
 
                 if (dateTaken.HasValue)
                 {
@@ -51,6 +51,15 @@ namespace Allegory
         /// </summary>
         public static DateTime? GetDateTakenWithMagick(string filePath)
         {
+            ReadExifData(filePath, out DateTime? dateTaken, out _);
+            return dateTaken;
+        }
+
+        private static void ReadExifData(string filePath, out DateTime? dateTaken, out string cameraModel)
+        {
+            dateTaken = null;
+            cameraModel = string.Empty;
+
             try
             {
                 using (var image = new MagickImage(filePath))
@@ -58,7 +67,13 @@ namespace Allegory
                     var exifProfile = image.GetExifProfile();
                     if (exifProfile == null)
                     {
-                        return null;
+                        return;
+                    }
+
+                    var cameraModelValue = exifProfile.GetValue(ExifTag.Model);
+                    if (cameraModelValue != null && !string.IsNullOrWhiteSpace(cameraModelValue.Value))
+                    {
+                        cameraModel = cameraModelValue.Value.Trim();
                     }
 
                     // Try DateTimeOriginal first (when photo was taken)
@@ -66,20 +81,18 @@ namespace Allegory
                     if (dateTakenValue != null && !string.IsNullOrWhiteSpace(dateTakenValue.Value))
                     {
                         string dateTakenString = dateTakenValue.Value;
-                        if (DateTime.TryParseExact(dateTakenString, "yyyy:MM:dd HH:mm:ss", null, System.Globalization.DateTimeStyles.None, out DateTime dateTaken))
+                        if (DateTime.TryParseExact(dateTakenString, "yyyy:MM:dd HH:mm:ss", null, System.Globalization.DateTimeStyles.None, out DateTime parsedDate))
                         {
-                            return dateTaken;
+                            dateTaken = parsedDate;
+                            return;
                         }
                     }
                 }
             }
             catch (Exception)
             {
-                // If any error occurs reading metadata, return null
-                return null;
+                // If any error occurs reading metadata, return empty defaults.
             }
-
-            return null;
         }
     }
 }

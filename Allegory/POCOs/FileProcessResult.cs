@@ -9,6 +9,7 @@ namespace Allegory.POCOs
         public string FileNameOrdered { get; set; } = string.Empty;
         public string FileNameUndo { get; set; } = string.Empty;
         public string Author { get; set; } = string.Empty;
+        public string CameraModel { get; set; } = string.Empty;
         public DateTime BestDate {
             // if DateTaken is available use that, 
             // otherwise, use the older of the two: Created or Modified.

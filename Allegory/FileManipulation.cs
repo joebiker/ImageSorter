@@ -126,8 +126,12 @@ namespace Allegory
                 if (string.IsNullOrWhiteSpace(file.FileName))
                     continue;
 
-                string author = readme.SearchFilterReturnName(file.FileName);
-                file.Author = string.IsNullOrWhiteSpace(author) ? "" : author;
+                var readmeRow = readme.SearchFilterReturnRow(file.FileName);
+                file.Author = readmeRow?.Name ?? string.Empty;
+                if (string.IsNullOrWhiteSpace(file.CameraModel))
+                {
+                    file.CameraModel = readmeRow?.CameraModel ?? string.Empty;
+                }
 
                 // Setup the FileNameAuthor
                 if (!string.IsNullOrWhiteSpace(file.Author))
@@ -250,6 +254,7 @@ namespace Allegory
                         // Copy all dates from the original file
                         DateTaken = result.DateTaken,
                         MovMetadataDate = result.MovMetadataDate,
+                        CameraModel = result.CameraModel,
                         FileCreated = result.FileCreated,
                         FileModified = result.FileModified
                     };
