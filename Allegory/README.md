@@ -14,8 +14,10 @@ noun, a story, poem, or picture that can be interpreted to reveal a hidden meani
 No parameters
 Prompts for the folder and options. If `_AUTHORS.txt` is missing, the application creates it and exits so it can be reviewed before processing.
 
-`-audit`
-Creates a CSV extracting dates and filename ordering output. Don't make filename changes.
+By default, the application writes an audit CSV (`_ImageFileAudit*.csv`) during startup using the same metadata scan as author detection.
+
+`-noaudit`
+Skips writing the audit CSV file.
 
 `-go`
 Make filename changes.
@@ -25,7 +27,7 @@ Will restore file name to original. This removes the ordering number prefix and 
 
 ## `_AUTHORS.txt`
 
-`_AUTHORS.txt` maps detected photo and video naming patterns to authors. The application creates this file automatically when it does not exist in the selected folder. It scans the folder (not subfolders) for `.jpg`, `.jpeg`, `.png`, `.heic`, and `.mov` files, then groups filenames that use similar naming patterns. A large numeric gap (more than 1000) within one pattern is treated as a separate author group.
+`_AUTHORS.txt` maps detected photo and video naming patterns to authors. The application creates this file automatically when it does not exist in the selected folder. It scans the folder (not subfolders) for `.jpg`, `.jpeg`, `.png`, `.heic`, and `.mov` files, reads camera model metadata when available, and groups files by naming pattern + camera model. A large numeric gap (more than 1000) within one pattern/model stream is treated as a separate author group.
 
 The file contains one CSV row per detected author group:
 
@@ -33,7 +35,7 @@ The file contains one CSV row per detected author group:
 filename-without-extension, AuthorName, CameraModel
 ```
 
-The first column is a filter based on the first filename in the detected group. The second column is the author name. The third column is the camera model detected from the first file's EXIF metadata. It may be blank when no model metadata is available. For example:
+The first column is a filter based on the first filename in the detected group. The second column is the author name. The third column is the camera model used for that group. When a file has no model metadata, the generator falls back to `Unknown` (or copies the model from a matching base filename when available). For example:
 
 ```text
 IMG_6955, Joe, iPhone 15 Pro
@@ -45,11 +47,11 @@ The generated author names are starting guesses. The application uses recognized
 
 During processing, Allegory uses the filter prefix and closest numeric value to match each file to a row. Rows are read until the first blank line. A header or extra prose should not be placed above or between the CSV rows. If `_AUTHORS.txt` is missing, the reader can fall back to `AUTHORS.txt`, although the application normally creates `_AUTHORS.txt`.
 
-After creating or editing `_AUTHORS.txt`, run Allegory again. If no `-go`, `-undo`, or `-audit` action is requested, it previews available work without renaming files.
+After creating or editing `_AUTHORS.txt`, run Allegory again. Use `-go` to rename files, or `-undo` to revert prior renames.
 
 ## Testing
 
-1) Start with -audit to see if all the CSV data is included and correct.
+1) Start with the default run to generate `_ImageFileAudit*.csv` and review output.
 2) Make the renames with -go
 3) Undo the renames wtih -undo
 

@@ -5,6 +5,14 @@ namespace Allegory
 {
     public class SortingHat
     {
+        private class FileScanData
+        {
+            public string FileName { get; set; } = string.Empty;
+            public string CameraModel { get; set; } = string.Empty;
+            public string Pattern { get; set; } = string.Empty;
+            public int NumericValue { get; set; }
+        }
+
         /// <summary>
         /// Represents a camera group identified by its naming pattern
         /// </summary>
@@ -147,7 +155,7 @@ namespace Allegory
         /// <returns>A pattern string representing the naming convention</returns>
         private static string ExtractNamingPattern(string filename)
         {
-            string nameWithoutExtension = Path.GetFileNameWithoutExtension(filename);
+            string nameWithoutExtension = NormalizeBaseName(filename);
 
             // Pattern 1: IMG_XXXX (e.g., IMG_1234.jpg)
             if (Regex.IsMatch(nameWithoutExtension, @"^IMG_\d{4}$", RegexOptions.IgnoreCase))
@@ -208,8 +216,8 @@ namespace Allegory
         }
 
         /// <summary>
-        /// Analyzes filenames in a directory and identifies different authors based on naming patterns and numeric ranges.
-        /// Files with similar patterns but large numeric gaps (>1000) are considered different authors.
+        /// Analyzes filenames in a directory and identifies different authors using filename pattern,
+        /// camera model, and numeric continuity.
         /// </summary>
         /// <param name="directoryPath">Path to the directory containing files</param>
         /// <param name="numericGapThreshold">The numeric gap threshold to consider different authors (default: 1000)</param>
@@ -239,88 +247,101 @@ namespace Allegory
                 return Array.Empty<CameraGroup>();
             }
 
-            // Group files by pattern first
-            var patternGroups = new Dictionary<string, List<string>>();
-
-            foreach (var filename in allFiles)
-            {
-                string pattern = ExtractNamingPattern(filename);
-                
-                if (!patternGroups.ContainsKey(pattern))
+            var scan = allFiles
+                .Select(fileName => new FileScanData
                 {
-                    patternGroups[pattern] = new List<string>();
+                    FileName = fileName,
+                    CameraModel = GetCameraModel(Path.Combine(directoryPath, fileName)),
+                    Pattern = ExtractNamingPattern(fileName),
+                    NumericValue = ExtractNumericValue(fileName)
+                })
+                .ToList();
+
+            var knownModelByBaseName = scan
+                .Where(x => !string.IsNullOrWhiteSpace(x.CameraModel))
+                .GroupBy(x => NormalizeBaseName(x.FileName), StringComparer.OrdinalIgnoreCase)
+                .ToDictionary(g => g.Key, g => g.First().CameraModel, StringComparer.OrdinalIgnoreCase);
+
+            foreach (var file in scan)
+            {
+                if (!string.IsNullOrWhiteSpace(file.CameraModel))
+                    continue;
+
+                if (knownModelByBaseName.TryGetValue(NormalizeBaseName(file.FileName), out var model))
+                {
+                    file.CameraModel = model;
                 }
-                patternGroups[pattern].Add(filename);
             }
 
-            // Now split each pattern group by numeric ranges
+            return BuildAuthorGroupsFromFileMetadata(
+                scan.Select(x => (x.FileName, x.CameraModel)),
+                numericGapThreshold);
+        }
+
+        /// <summary>
+        /// Builds author groups from pre-scanned filename and camera model metadata.
+        /// Intended for tests and future in-memory scan reuse.
+        /// </summary>
+        public static CameraGroup[] BuildAuthorGroupsFromFileMetadata(
+            IEnumerable<(string FileName, string CameraModel)> fileMetadata,
+            int numericGapThreshold = 1000)
+        {
+            if (fileMetadata == null)
+                return Array.Empty<CameraGroup>();
+
+            var scan = fileMetadata
+                .Where(x => !string.IsNullOrWhiteSpace(x.FileName))
+                .Select(x => new FileScanData
+                {
+                    FileName = x.FileName,
+                    CameraModel = string.IsNullOrWhiteSpace(x.CameraModel) ? "Unknown" : x.CameraModel.Trim(),
+                    Pattern = ExtractNamingPattern(x.FileName),
+                    NumericValue = ExtractNumericValue(x.FileName)
+                })
+                .ToList();
+
+            if (scan.Count == 0)
+                return Array.Empty<CameraGroup>();
+
             var authorGroups = new List<CameraGroup>();
             int authorIndex = 1;
 
-            foreach (var patternGroup in patternGroups.OrderBy(g => g.Value.First()))
+            foreach (var modelPatternGroup in scan
+                .GroupBy(x => new { x.Pattern, x.CameraModel })
+                .OrderBy(g => g.Min(x => NormalizeBaseName(x.FileName)), StringComparer.OrdinalIgnoreCase))
             {
-                string pattern = patternGroup.Key;
-                var files = patternGroup.Value;
+                var filesInGroup = modelPatternGroup
+                    .OrderBy(x => x.NumericValue)
+                    .ThenBy(x => NormalizeBaseName(x.FileName), StringComparer.OrdinalIgnoreCase)
+                    .ToList();
 
-                // Extract numeric values and sort files by them
-                var filesWithNumbers = files.Select(f => new
+                if (filesInGroup.Count == 0)
+                    continue;
+
+                var currentGroup = new List<FileScanData> { filesInGroup[0] };
+                int lastNumber = filesInGroup[0].NumericValue;
+
+                for (int i = 1; i < filesInGroup.Count; i++)
                 {
-                    FileName = f,
-                    Number = ExtractNumericValue(f)
-                })
-                .OrderBy(x => x.Number)
-                .ToList();
+                    var file = filesInGroup[i];
+                    int gap = Math.Abs(file.NumericValue - lastNumber);
 
-                // Group files by numeric ranges
-                var numericGroups = new List<List<string>>();
-                
-                if (filesWithNumbers.Count > 0)
-                {
-                    List<string> currentGroup = new List<string> { filesWithNumbers[0].FileName };
-                    int lastNumber = filesWithNumbers[0].Number;
-
-                    for (int i = 1; i < filesWithNumbers.Count; i++)
+                    if (gap <= numericGapThreshold)
                     {
-                        var file = filesWithNumbers[i];
-                        int gap = Math.Abs(file.Number - lastNumber);
-                        
-                        if (gap <= numericGapThreshold)
-                        {
-                            currentGroup.Add(file.FileName);
-                        }
-                        else
-                        {
-                            // Start a new group due to large numeric gap
-                            numericGroups.Add(new List<string>(currentGroup));
-                            currentGroup.Clear();
-                            currentGroup.Add(file.FileName);
-                        }
-                        lastNumber = file.Number;
+                        currentGroup.Add(file);
+                    }
+                    else
+                    {
+                        AddCameraGroup(authorGroups, currentGroup, authorIndex);
+                        authorIndex++;
+                        currentGroup = new List<FileScanData> { file };
                     }
 
-                    // Add the last group
-                    if (currentGroup.Count > 0)
-                    {
-                        numericGroups.Add(currentGroup);
-                    }
+                    lastNumber = file.NumericValue;
                 }
 
-                // Create author groups for each numeric range
-                foreach (var numericGroup in numericGroups)
-                {
-                    string firstFile = numericGroup.First();
-                    string manufacturer = GuessManufacturer(firstFile);
-
-                    authorGroups.Add(new CameraGroup
-                    {
-                        FirstFileName = firstFile,
-                        CameraName = !string.IsNullOrEmpty(manufacturer) 
-                            ? $"{manufacturer}{authorIndex}"
-                            : $"Author{authorIndex}",
-                        CameraModel = GetCameraModel(Path.Combine(directoryPath, firstFile))
-                    });
-                    authorIndex++;
-                }
+                AddCameraGroup(authorGroups, currentGroup, authorIndex);
+                authorIndex++;
             }
 
             return authorGroups.ToArray();
@@ -333,7 +354,7 @@ namespace Allegory
         /// <returns>The numeric value, or 0 if no number found</returns>
         private static int ExtractNumericValue(string filename)
         {
-            string nameWithoutExtension = Path.GetFileNameWithoutExtension(filename);
+            string nameWithoutExtension = NormalizeBaseName(filename);
             
             // Extract all digits from the filename
             string numberStr = new string(nameWithoutExtension.Where(char.IsDigit).ToArray());
@@ -344,6 +365,35 @@ namespace Allegory
             }
             
             return 0;
+        }
+
+        private static string NormalizeBaseName(string filename)
+        {
+            string nameWithoutExtension = Path.GetFileNameWithoutExtension(filename);
+            return Regex.Replace(nameWithoutExtension, @"\(\d+\)$", "", RegexOptions.CultureInvariant).Trim();
+        }
+
+        private static void AddCameraGroup(List<CameraGroup> groups, List<FileScanData> files, int authorIndex)
+        {
+            if (files == null || files.Count == 0)
+                return;
+
+            var first = files
+                .OrderBy(x => x.NumericValue)
+                .ThenBy(x => NormalizeBaseName(x.FileName), StringComparer.OrdinalIgnoreCase)
+                .First();
+
+            bool unknownModel = string.IsNullOrWhiteSpace(first.CameraModel) ||
+                first.CameraModel.Equals("Unknown", StringComparison.OrdinalIgnoreCase);
+            string manufacturer = unknownModel ? string.Empty : GuessManufacturer(first.FileName);
+            groups.Add(new CameraGroup
+            {
+                FirstFileName = first.FileName,
+                CameraName = !string.IsNullOrEmpty(manufacturer)
+                    ? $"{manufacturer}{authorIndex}"
+                    : $"Author{authorIndex}",
+                CameraModel = first.CameraModel
+            });
         }
 
         private static string GetCameraModel(string filePath)

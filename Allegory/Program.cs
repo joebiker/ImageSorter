@@ -17,7 +17,7 @@ public static class Program
         string folderPath = @"."; // Default to current directory
         string fullPath = Path.GetFullPath(folderPath);
         bool suppressGoodFiles = true;
-        bool auditCsvOutput = false;
+        bool skipAuditCsvOutput = false;
         bool executeRename = false;
         bool undoRename = false;
         int lineWidth = 80;
@@ -38,9 +38,9 @@ public static class Program
             folderPath = args[0];
             fullPath = Path.GetFullPath(folderPath);
 
-            if (args.Any(a => a.Equals("-audit", StringComparison.OrdinalIgnoreCase)))
+            if (args.Any(a => a.Equals("-noaudit", StringComparison.OrdinalIgnoreCase)))
             {
-                auditCsvOutput = true;
+                skipAuditCsvOutput = true;
             }
             
             // allow go or do or execute
@@ -67,12 +67,12 @@ public static class Program
                 folderPath = userInput;
                 fullPath = Path.GetFullPath(folderPath);
             }
-            // Ask for audit if not provided in args
-            Console.WriteLine("Output audit CSV? (y/N):");
+            // Ask if audit should be skipped
+            Console.WriteLine("Skip audit CSV output? (y/N):");
             string? auditInput = Console.ReadLine();
             if (!string.IsNullOrWhiteSpace(auditInput) && auditInput.Trim().ToLower().StartsWith("y"))
             {
-                auditCsvOutput = true;
+                skipAuditCsvOutput = true;
             }
             // Ask for rename execution if not provided in args
             Console.WriteLine("Execute file renaming? (y/N):");
@@ -90,27 +90,12 @@ public static class Program
             return;
         }
 
-        // Check if the configured author file exists in the folder.
-        if (!File.Exists(Path.Combine(fullPath, FileReadme.README_FILENAME)))
-        {
-            Console.WriteLine($"Notice: {FileReadme.README_FILENAME} not found in the specified directory, creating one...");
-            var cameraGroups = SortingHat.IdentifyAuthors(fullPath);
-            FileReadme.CreateReadmeFromCameraGroups(fullPath, cameraGroups);
-            Console.WriteLine($"{FileReadme.README_FILENAME} created. Please review its contents before proceeding.");
-            return;
-        }
-        // if -go -undo or -audit is not specified, exit
-        else if (!executeRename && !undoRename && !auditCsvOutput)
-        {
-            Console.WriteLine($"{FileReadme.README_FILENAME} found in the specified directory, exiting.");
-            return;
-        }
-
         // Print the folder being scanned
         Console.WriteLine($"Scanning for image files in: {fullPath}");
+        Console.WriteLine("Collecting metadata for author detection and audit (this may take a while)...");
         Console.WriteLine(new string('=', lineWidth));
 
-        // the main show
+        // the main scan pass
         var allResults = new List<FileProcessResult>();
         FileManipulation.FindFiles(fullPath, allResults, suppressGoodFiles);
 
@@ -122,6 +107,32 @@ public static class Program
         Console.WriteLine("Finding similar files releated to each image...");
         FileManipulation.FindSimilarFiles(allResults, fullPath);
         FileMOV.UpdateSequenceAnchors(allResults);
+
+        Console.WriteLine($"Metadata scan complete. {allResults.Count} files loaded.");
+
+        if (!skipAuditCsvOutput && allResults.Count > 0)
+        {
+            Console.WriteLine("Writing audit CSV...");
+            FileCSV.WriteAuditCsv(allResults, "_ImageFileAudit", fullPath);
+        }
+
+        // Check if the configured author file exists in the folder.
+        bool authorFileExists = File.Exists(Path.Combine(fullPath, FileReadme.README_FILENAME));
+        if (!authorFileExists)
+        {
+            Console.WriteLine($"Notice: {FileReadme.README_FILENAME} not found in the specified directory, creating one from scanned metadata...");
+            var cameraGroups = BuildAuthorGroupsFromResults(allResults);
+            FileReadme.CreateReadmeFromCameraGroups(fullPath, cameraGroups);
+            Console.WriteLine($"{FileReadme.README_FILENAME} created. Please review its contents before proceeding.");
+            return;
+        }
+        // if -go or -undo is not specified, exit
+        else if (!executeRename && !undoRename)
+        {
+            Console.WriteLine($"{FileReadme.README_FILENAME} found in the specified directory.");
+            Console.WriteLine("No rename action requested. Use -go to rename files or -undo to revert.");
+            return;
+        }
         
         // Maybe this goes into a class file?
         var readme = new FileReadme(fullPath);
@@ -134,21 +145,6 @@ public static class Program
         // Sort the results by BestDate
         Console.WriteLine("Sorting files...");
         FileManipulation.OrderFiles(allResults);
-
-        // Preview the renames (only when not undo or execute)
-        Console.WriteLine(new string('=', lineWidth));
-        if(!undoRename && !executeRename)
-        {
-            Console.WriteLine("Previewing file renames:");
-            foreach (var result in allResults)
-            {
-                // space this out so the largest FileName will align -> in the same column
-                string fileName = result.FileName;
-                string fileNameMod = result.FileNameMod;
-                int maxLength = GetLongestFileName(allResults);
-                Console.WriteLine($"{fileName.PadRight(maxLength)} -> {fileNameMod}");
-            }
-        }
 
         // Rename files only if -go parameter is provided
         if (executeRename)
@@ -169,26 +165,25 @@ public static class Program
         }
 
         Console.WriteLine(new string('=', lineWidth));
-
-        // Output audit CSV if requested at command line
-        if (auditCsvOutput && allResults.Count > 0)
-        {
-            FileCSV.WriteAuditCsv(allResults, "_ImageFileAudit", fullPath);
-        }
         
         //Console.WriteLine("Processing complete. (needed for Visual Studio Code to see the output) Press any key to exit...");
         //Console.ReadKey();
         //Console.Read(); // For debug console when input isn't really possible. 
     }
 
-    /// <summary>
-    /// Returns the length of the longest FileName in the list.
-    /// </summary>
-    /// <param name="allResults">The list of FileProcessResult objects to check.</param>
-    /// <returns>The length of the longest FileName.</returns>
-    private static int GetLongestFileName(List<FileProcessResult> allResults)
+    private static SortingHat.CameraGroup[] BuildAuthorGroupsFromResults(List<FileProcessResult> allResults)
     {
-        return allResults.Max(r => r.FileName.Length);
+        var metadata = allResults
+            .Where(r =>
+                !r.Status.Equals("Similar", StringComparison.OrdinalIgnoreCase) &&
+                (r.FileName.EndsWith(".jpg", StringComparison.OrdinalIgnoreCase) ||
+                 r.FileName.EndsWith(".jpeg", StringComparison.OrdinalIgnoreCase) ||
+                 r.FileName.EndsWith(".png", StringComparison.OrdinalIgnoreCase) ||
+                 r.FileName.EndsWith(".heic", StringComparison.OrdinalIgnoreCase) ||
+                 r.FileName.EndsWith(".mov", StringComparison.OrdinalIgnoreCase)))
+            .Select(r => (r.FileName, r.CameraModel));
+
+        return SortingHat.BuildAuthorGroupsFromFileMetadata(metadata);
     }
 
 }
