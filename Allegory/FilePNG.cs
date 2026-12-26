@@ -27,12 +27,21 @@ namespace Allegory
                 if (dateTaken.HasValue)
                 {
                     result.Status = "Exif";
+                    result.DateTakenSource = "Exif";
+                    result.SelectedDateReason = "EXIF DateTimeOriginal";
+                }
+                else
+                {
+                    result.DateTakenSource = result.FileCreated < result.FileModified ? "FileCreated" : "FileModified";
+                    result.SelectedDateReason = "Older filesystem created/modified timestamp";
                 }
             }
             catch (Exception ex)
             {
                 result.Status = "Error";
                 result.ErrorMessage = ex.Message;
+                result.DateTakenSource = "Error";
+                result.SelectedDateReason = "Date extraction failed";
             }
             return result;
         }

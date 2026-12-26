@@ -31,6 +31,8 @@ namespace Allegory
                     {
                         Console.WriteLine($"No EXIF profile found in file: {path}");
                         result.Status = "NoExif";
+                        result.DateTakenSource = result.FileCreated < result.FileModified ? "FileCreated" : "FileModified";
+                        result.SelectedDateReason = "Older filesystem created/modified timestamp";
                         return result;
                     }
                     var dateTakenValue = exifProfile.GetValue(ImageMagick.ExifTag.DateTimeOriginal);
@@ -38,6 +40,8 @@ namespace Allegory
                     {
                         Console.WriteLine($"No DateTimeOriginal tag found in file: {path}");
                         result.Status = "NoExif";
+                        result.DateTakenSource = result.FileCreated < result.FileModified ? "FileCreated" : "FileModified";
+                        result.SelectedDateReason = "Older filesystem created/modified timestamp";
                         return result;
                     }
                     string dateTakenString = dateTakenValue.Value;
@@ -46,11 +50,15 @@ namespace Allegory
                     {
                         result.DateTaken = dateTaken;
                         result.Status = "Exif";
+                        result.DateTakenSource = "Exif";
+                        result.SelectedDateReason = "EXIF DateTimeOriginal";
                     }
                     else
                     {
                         Console.WriteLine($"Failed to parse DateTimeOriginal '{dateTakenString}' in file: {path}");
                         result.Status = "NoExif";
+                        result.DateTakenSource = result.FileCreated < result.FileModified ? "FileCreated" : "FileModified";
+                        result.SelectedDateReason = "Older filesystem created/modified timestamp";
                     }
                 }
             }
@@ -58,6 +66,8 @@ namespace Allegory
             {
                 result.Status = "Error";
                 result.ErrorMessage = ex.Message;
+                result.DateTakenSource = "Error";
+                result.SelectedDateReason = "Date extraction failed";
             }
             return result;
         }

@@ -3,6 +3,7 @@ using MetadataExtractor;
 using MetadataExtractor.Formats.QuickTime;
 using System.Collections.Generic; // Added for List
 using System.Linq; // Added for Where and FirstOrDefault
+using System.Text.RegularExpressions;
 
 namespace Allegory
 {
@@ -30,7 +31,9 @@ namespace Allegory
                 // Try to extract QuickTime creation date from MOV metadata
                 var directories = MetadataExtractor.ImageMetadataReader.ReadMetadata(filePath);
                 var quickTimeDir = directories.OfType<MetadataExtractor.Formats.QuickTime.QuickTimeMovieHeaderDirectory>().FirstOrDefault();
-                DateTime? creationDate = quickTimeDir.GetDateTime(MetadataExtractor.Formats.QuickTime.QuickTimeMovieHeaderDirectory.TagCreated);
+                DateTime? creationDate = quickTimeDir != null
+                    ? quickTimeDir.GetDateTime(MetadataExtractor.Formats.QuickTime.QuickTimeMovieHeaderDirectory.TagCreated)
+                    : null;
                 if (creationDate != null)
                 {
                     // QuickTime dates should be UTC per specification, but many cameras store local time
@@ -49,12 +52,22 @@ namespace Allegory
                         result.DateTaken = DateTime.SpecifyKind(creationDate.Value, DateTimeKind.Local);
                     }
                     result.Status = "Exif";
+                    result.DateTakenSource = "QuickTime";
+                    result.SelectedDateReason = "QuickTime metadata";
+                    result.MovMetadataDate = result.DateTaken;
+                }
+                else
+                {
+                    result.DateTakenSource = result.FileCreated < result.FileModified ? "FileCreated" : "FileModified";
+                    result.SelectedDateReason = "Older filesystem created/modified timestamp";
                 }
             }
             catch (Exception ex)
             {
                 result.Status = "Error";
                 result.ErrorMessage = ex.Message;
+                result.DateTakenSource = "Error";
+                result.SelectedDateReason = "Date extraction failed";
             }
             return result;
         }
@@ -87,8 +100,74 @@ namespace Allegory
                 {
                     movFile.DateTaken = matchingJpeg.DateTaken;
                     movFile.Status = "Jpeg";
+                    movFile.DateTakenSource = "MatchingJpeg";
+                    movFile.SelectedDateReason = "Exact base-name JPEG match";
                 }
             }
+        }
+
+        /// <summary>
+        /// Adds the nearest image with a camera sequence number and EXIF date.
+        /// This is diagnostic context only; it does not change the current sort date.
+        /// </summary>
+        public static void UpdateSequenceAnchors(List<POCOs.FileProcessResult> files)
+        {
+            var imageFiles = files.Where(f =>
+                f.DateTaken.HasValue &&
+                (f.FileName.EndsWith(".jpg", StringComparison.OrdinalIgnoreCase) ||
+                 f.FileName.EndsWith(".jpeg", StringComparison.OrdinalIgnoreCase) ||
+                 f.FileName.EndsWith(".png", StringComparison.OrdinalIgnoreCase) ||
+                 f.FileName.EndsWith(".heic", StringComparison.OrdinalIgnoreCase)))
+                .ToList();
+
+            foreach (var file in files)
+            {
+                if (!TryGetSequence(file.FileName, out string prefix, out long sequence))
+                    continue;
+
+                POCOs.FileProcessResult? anchor = null;
+                long smallestDistance = long.MaxValue;
+
+                foreach (var candidate in imageFiles)
+                {
+                    if (candidate == file)
+                        continue;
+                    if (!TryGetSequence(candidate.FileName, out string candidatePrefix, out long candidateSequence))
+                        continue;
+                    if (!prefix.Equals(candidatePrefix, StringComparison.OrdinalIgnoreCase))
+                        continue;
+
+                    long distance = Math.Abs(sequence - candidateSequence);
+                    if (distance < smallestDistance)
+                    {
+                        smallestDistance = distance;
+                        anchor = candidate;
+                    }
+                }
+
+                if (anchor?.DateTaken == null)
+                    continue;
+
+                file.SequenceAnchorDate = anchor.DateTaken;
+                file.SequenceAnchorFile = anchor.FileName;
+
+                DateTime compareDate = file.MovMetadataDate ?? file.DateTaken ?? file.BestDate;
+                file.DateConflict = Math.Abs((compareDate - anchor.DateTaken.Value).TotalHours) > 24;
+            }
+        }
+
+        private static bool TryGetSequence(string fileName, out string prefix, out long sequence)
+        {
+            prefix = string.Empty;
+            sequence = 0;
+
+            string name = Path.GetFileNameWithoutExtension(fileName);
+            var match = Regex.Match(name, @"^(.*?[^0-9])[_-]?([0-9]+)$", RegexOptions.IgnoreCase);
+            if (!match.Success)
+                return false;
+
+            prefix = match.Groups[1].Value;
+            return long.TryParse(match.Groups[2].Value, out sequence);
         }
     }
 } 

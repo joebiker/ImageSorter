@@ -245,8 +245,11 @@ namespace Allegory
                         FilePath = similarFilePath,
                         FileName = Path.GetFileName(similarFilePath),
                         Status = "Similar",
+                        DateTakenSource = "Similar",
+                        SelectedDateReason = "Copied from matching base name",
                         // Copy all dates from the original file
                         DateTaken = result.DateTaken,
+                        MovMetadataDate = result.MovMetadataDate,
                         FileCreated = result.FileCreated,
                         FileModified = result.FileModified
                     };
