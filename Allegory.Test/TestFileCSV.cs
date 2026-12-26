@@ -1,4 +1,5 @@
 using Allegory;
+using Allegory.POCOs;
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -44,7 +45,7 @@ namespace Allegory.Test
             Assert.True(File.Exists(csvPath));
 
             var lines = File.ReadAllLines(csvPath);
-            Assert.Equal("FilePath,FileName,FileNameMod,FileNameAuthor,FileNameOrdered,Author,BestDate,DateTaken,FileCreated,FileModified,Status,ErrorMessage", lines[0]);
+            Assert.Equal("FilePath,FileName,FileNameMod,FileNameAuthor,FileNameOrdered,Author,BestDate,DateTaken,MovMetadataDate,SequenceAnchorDate,SequenceAnchorFile,DateTakenSource,SelectedDateReason,DateConflict,FileCreated,FileModified,Status,ErrorMessage", lines[0]);
             Assert.Contains("img1.jpg", lines[1]);
 
             // Cleanup
@@ -107,10 +108,10 @@ namespace Allegory.Test
 
             // Assert
             string csvPath = Path.Combine(tempDir, baseFileName + ".csv");
-            var lines = File.ReadAllLines(csvPath);
-            Assert.Contains("\"C:\\Images\\img,2.jpg\"", lines[1]);
-            Assert.Contains("\"img\"\"2.jpg\"", lines[1]);
-            Assert.Contains("\"img\n2_mod.jpg\"", lines[1]);
+            string csv = File.ReadAllText(csvPath);
+            Assert.Contains("\"C:\\Images\\img,2.jpg\"", csv);
+            Assert.Contains("\"img\"\"2.jpg\"", csv);
+            Assert.Contains("\"img\n2_mod.jpg\"", csv);
 
             // Cleanup
             Directory.Delete(tempDir, true);

@@ -121,6 +121,7 @@ public static class Program
         // Find similar files
         Console.WriteLine("Finding similar files releated to each image...");
         FileManipulation.FindSimilarFiles(allResults, fullPath);
+        FileMOV.UpdateSequenceAnchors(allResults);
         
         // Maybe this goes into a class file?
         var readme = new FileReadme(fullPath);

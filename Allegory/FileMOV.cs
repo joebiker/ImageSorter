@@ -10,6 +10,11 @@ namespace Allegory
     public static class FileMOV
     {
         /// <summary>
+        /// Maximum difference between camera sequence numbers that may be treated as a nearby anchor.
+        /// </summary>
+        private static readonly int MaximumSequenceDistance = 15;
+
+        /// <summary>
         /// Processes a MOV file and returns a FileProcessResult.
         /// This is a basic stub; you can add metadata extraction as needed.
         /// </summary>
@@ -122,6 +127,11 @@ namespace Allegory
 
             foreach (var file in files)
             {
+                bool isMov = file.FileName.EndsWith(".mov", StringComparison.OrdinalIgnoreCase);
+                bool isSimilarMovie = file.Status == "Similar" &&
+                    (file.FileName.EndsWith(".mp4", StringComparison.OrdinalIgnoreCase) ||
+                     file.FileName.EndsWith(".mov", StringComparison.OrdinalIgnoreCase));
+
                 if (!TryGetSequence(file.FileName, out string prefix, out long sequence))
                     continue;
 
@@ -138,6 +148,8 @@ namespace Allegory
                         continue;
 
                     long distance = Math.Abs(sequence - candidateSequence);
+                    if (distance > MaximumSequenceDistance)
+                        continue;
                     if (distance < smallestDistance)
                     {
                         smallestDistance = distance;
@@ -153,6 +165,18 @@ namespace Allegory
 
                 DateTime compareDate = file.MovMetadataDate ?? file.DateTaken ?? file.BestDate;
                 file.DateConflict = Math.Abs((compareDate - anchor.DateTaken.Value).TotalHours) > 24;
+
+                if (file.DateConflict && (isMov || isSimilarMovie))
+                {
+                    TryGetSequence(anchor.FileName, out _, out long anchorSequence);
+                    long sequenceDifference = sequence - anchorSequence;
+                    DateTime inferredDate = anchor.DateTaken.Value.AddSeconds(sequenceDifference);
+
+                    file.DateTaken = inferredDate;
+                    file.DateTakenSource = "SequenceAnchor";
+                    file.SelectedDateReason =
+                        $"Conflict resolved using nearest sequence anchor {anchor.FileName}";
+                }
             }
         }
 
